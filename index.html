@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>DEMU PDU Selection Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0e0f12; --bg2:#14151a; --panel:#191b21; --panel2:#1f2129;
+    --line:#2a2d37; --line2:#3a3e4c;
+    --ink:#f2f3f6; --muted:#a7abb8; --faint:#7c8090;
+    --red:#881c21; --red-bright:#c1272f; --red-soft:rgba(193,39,47,.14);
+    --ok:#3fb97c; --warn:#e0a83c; --info:#5b9bd5;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:16px; line-height:1.5;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,select,input{font:inherit}
+  button{cursor:pointer}
+  a{color:#f0b3b6}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 18px}
+
+  /* ---------- header ---------- */
+  header{
+    background:
+      linear-gradient(180deg,rgba(136,28,33,.28),rgba(14,15,18,0) 70%),
+      repeating-linear-gradient(90deg,transparent 0 119px,rgba(255,255,255,.025) 119px 120px),
+      var(--bg2);
+    border-bottom:1px solid var(--line);
+  }
+  .head-in{padding:26px 0 22px}
+  .brandrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .brand{
+    font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:30px;
+    letter-spacing:.14em;line-height:1;color:#fff;
+    border:2px solid var(--red-bright);padding:5px 12px 3px;border-radius:6px;
+    background:rgba(136,28,33,.35);
+  }
+  .nebius-badge{
+    display:inline-flex;align-items:center;gap:8px;
+    border:1px solid var(--line2);border-radius:999px;padding:6px 13px;
+    font-size:13px;color:var(--muted);background:rgba(255,255,255,.03);
+  }
+  .nebius-badge .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+  .nebius-badge b{color:var(--ink);font-weight:600}
+  h1{
+    font-family:"Barlow Condensed",sans-serif;font-weight:600;
+    font-size:clamp(34px,6vw,52px);line-height:1.05;margin:18px 0 6px;letter-spacing:.01em;
+  }
+  h1 .accent{color:var(--red-bright)}
+  .lede{color:var(--muted);max-width:720px;margin:0;font-size:17px}
+  .lede b{color:var(--ink);font-weight:600}
+
+  /* ---------- API settings ---------- */
+  .settings{
+    margin-top:20px;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--radius);padding:14px 16px;
+    display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;
+  }
+  .settings .field{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .settings label{font-size:12.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+  .settings input,.settings select{
+    background:var(--bg);border:1px solid var(--line2);border-radius:9px;color:var(--ink);
+    padding:9px 12px;min-height:42px;
+  }
+  .settings input[type=password]{width:min(320px,78vw)}
+  .settings select{max-width:min(360px,78vw)}
+  .settings .hint{font-size:13px;color:var(--faint);flex-basis:100%}
+  .settings .hint b{color:var(--muted)}
+
+  /* ---------- layout ---------- */
+  main{padding:26px 0 10px}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+  @media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+  @media (max-width:560px){.card{padding:18px 16px}}
+
+  /* progress */
+  .progress{display:flex;gap:6px;margin-bottom:20px}
+  .progress .seg{flex:1;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+  .progress .seg.done{background:var(--red-bright)}
+  .progress .seg.now{background:linear-gradient(90deg,var(--red-bright) 55%,var(--line) 55%)}
+  .step-meta{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .step-count{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--red-bright)}
+  h2.q{font-family:"Barlow Condensed",sans-serif;font-size:30px;font-weight:600;margin:4px 0 4px;line-height:1.15}
+  .q-sub{color:var(--muted);margin:0 0 18px}
+
+  .options{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+  @media (max-width:560px){.options{grid-template-columns:1fr 1fr}}
+  @media (max-width:400px){.options{grid-template-columns:1fr}}
+  .opt{
+    text-align:left;background:var(--panel2);border:1.5px solid var(--line);
+    border-radius:12px;padding:15px 16px;color:var(--ink);min-height:64px;
+    transition:border-color .15s,background .15s;
+  }
+  .opt:hover{border-color:var(--line2)}
+  .opt .t{font-weight:600;font-size:16.5px;display:block}
+  .opt .d{color:var(--muted);font-size:13.5px;display:block;margin-top:2px;line-height:1.4}
+  .opt[aria-checked="true"]{border-color:var(--red-bright);background:var(--red-soft)}
+  .opt[aria-checked="true"] .t::after{content:" ✓";color:var(--red-bright)}
+
+  .count-row{margin-top:20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .count-row label{font-weight:600}
+  .stepper{display:inline-flex;align-items:stretch;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+  .stepper button{width:46px;min-height:46px;background:var(--panel2);border:0;color:var(--ink);font-size:20px}
+  .stepper input{width:70px;text-align:center;background:var(--bg);border:0;color:var(--ink);font-size:18px;font-weight:600;min-height:46px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{
+    border:1px solid var(--line2);background:transparent;color:var(--muted);
+    border-radius:999px;padding:8px 14px;min-height:38px;font-size:14px;
+  }
+  .chip[aria-pressed="true"]{border-color:var(--red-bright);color:var(--ink);background:var(--red-soft)}
+
+  .navrow{display:flex;justify-content:space-between;gap:12px;margin-top:24px;flex-wrap:wrap}
+  #nextBtn{margin-left:auto}
+  .btn{
+    border-radius:10px;padding:12px 22px;min-height:48px;font-weight:600;font-size:16px;
+    border:1px solid var(--line2);background:transparent;color:var(--ink);
+    display:inline-flex;align-items:center;gap:8px;text-decoration:none;justify-content:center;
+  }
+  .btn.primary{background:var(--red);border-color:var(--red-bright);color:#fff}
+  .btn.primary:hover{background:#a4232a}
+  .btn.primary:disabled{opacity:.45;cursor:not-allowed}
+  .btn.ghost:hover{border-color:var(--faint)}
+  .btn.small{padding:9px 16px;min-height:42px;font-size:15px}
+
+  /* summary rail */
+  .rail{position:sticky;top:16px}
+  @media (max-width:860px){.rail{position:static;order:-1}}
+  .rail h3{font-family:"Barlow Condensed",sans-serif;font-size:20px;margin:0 0 12px;letter-spacing:.04em}
+  .sum-item{
+    width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);
+    padding:10px 2px;color:var(--ink);display:flex;justify-content:space-between;gap:10px;align-items:baseline;min-height:44px;
+  }
+  .sum-item:last-of-type{border-bottom:0}
+  .sum-item .k{color:var(--faint);font-size:13px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;flex:none}
+  .sum-item .v{font-weight:600;text-align:right}
+  .sum-item .v.empty{color:var(--faint);font-weight:400}
+  .sum-item:hover .v{color:#f0b3b6}
+  .presets{margin-top:16px}
+  .presets p{font-size:13px;color:var(--faint);margin:0 0 8px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+  .preset{
+    width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);
+    border-radius:10px;padding:11px 13px;color:var(--ink);margin-bottom:8px;min-height:46px;font-size:14.5px;
+  }
+  .preset:hover{border-color:var(--red-bright)}
+  .preset b{color:#f0b3b6;font-weight:600}
+
+  /* ---------- results ---------- */
+  .result-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+  .result-head h2{font-family:"Barlow Condensed",sans-serif;font-size:34px;margin:0;line-height:1.1}
+  .req-line{color:var(--muted);margin:4px 0 0}
+  .product{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel2);padding:20px;margin-bottom:16px}
+  .product.top{border-color:var(--red-bright);background:linear-gradient(180deg,var(--red-soft),transparent 130px),var(--panel2)}
+  .tag{
+    display:inline-block;font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+    padding:4px 10px;border-radius:999px;margin-bottom:10px;
+  }
+  .tag.top{background:var(--red);color:#fff}
+  .tag.alt{background:var(--line);color:var(--muted)}
+  .tag.closest{background:rgba(224,168,60,.16);color:var(--warn);border:1px solid rgba(224,168,60,.45)}
+  .model{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:clamp(19px,3.4vw,25px);font-weight:700;word-break:break-all;line-height:1.25}
+  .pname{color:var(--muted);margin:3px 0 14px;font-size:16px}
+  .specs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+  .spec{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .spec .k{font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--faint)}
+  .spec .v{font-weight:600;margin-top:2px;line-height:1.35}
+  .certbox{border:1px solid var(--line2);border-radius:10px;padding:12px 14px;margin-bottom:12px;background:rgba(0,0,0,.2)}
+  .certbox .k{font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--info);margin-bottom:4px}
+  .certbox p{margin:0;font-size:14.5px;color:#d7dae2}
+  .notes{font-size:14.5px;color:var(--muted);margin:0 0 14px}
+  .notes b{color:var(--ink)}
+  .boundary{
+    border:1px solid rgba(224,168,60,.5);background:rgba(224,168,60,.1);color:#f2d49b;
+    border-radius:10px;padding:11px 14px;font-size:14.5px;margin-bottom:12px;
+  }
+  .match-list{margin:0 0 14px;padding:0;list-style:none}
+  .match-list li{padding:3px 0 3px 26px;position:relative;color:#d7dae2;font-size:15px}
+  .match-list li::before{content:"✓";position:absolute;left:2px;color:var(--ok);font-weight:700}
+  .gap-list{margin:0 0 14px;padding:0;list-style:none}
+  .gap-list li{padding:3px 0 3px 26px;position:relative;color:#f2d49b;font-size:15px}
+  .gap-list li::before{content:"!";position:absolute;left:6px;color:var(--warn);font-weight:700}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+
+  .fallback-banner{
+    border:1.5px solid rgba(224,168,60,.55);background:rgba(224,168,60,.08);
+    border-radius:var(--radius);padding:20px;margin-bottom:16px;
+  }
+  .fallback-banner h3{font-family:"Barlow Condensed",sans-serif;font-size:27px;margin:0 0 6px;color:#f2d49b;line-height:1.2}
+  .fallback-banner p{margin:0 0 12px;color:#e8e2d2}
+
+  /* AI explanation */
+  .ai{margin-top:22px}
+  .ai-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+  .ai h3{font-family:"Barlow Condensed",sans-serif;font-size:26px;margin:0}
+  .ai-status{font-size:13.5px;color:var(--muted);margin-top:3px}
+  .ai-status .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#d7dae2;word-break:break-all}
+  .ai-status .st-ok{color:var(--ok);font-weight:600}
+  .ai-status .st-err{color:var(--warn);font-weight:600}
+  .ai-status .st-run{color:var(--info);font-weight:600}
+  .ai-body{margin-top:14px;color:#e3e5ec;font-size:16px}
+  .ai-body p{margin:0 0 12px}
+  .ai-body ul{margin:0 0 12px;padding-left:20px}
+  .ai-body li{margin-bottom:5px}
+  .ai-note{
+    display:inline-block;font-size:13px;color:var(--warn);border:1px solid rgba(224,168,60,.45);
+    border-radius:999px;padding:4px 12px;margin-bottom:12px;background:rgba(224,168,60,.08);
+  }
+  .spinner{
+    display:inline-block;width:15px;height:15px;border:2px solid var(--line2);
+    border-top-color:var(--info);border-radius:50%;vertical-align:-2px;margin-right:7px;
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
+
+  footer{border-top:1px solid var(--line);margin-top:34px;padding:20px 0 30px;color:var(--faint);font-size:13.5px}
+  footer .wrap{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap head-in">
+    <div class="brandrow">
+      <span class="brand">DEMU</span>
+      <span class="nebius-badge"><span class="dot"></span>Runs on <b>Nebius Token Factory</b> (open models)</span>
+    </div>
+    <h1>PDU Selection <span class="accent">Assistant</span></h1>
+    <p class="lede">Answer five questions. A <b>deterministic rule engine</b> screens real DEMU rack PDU models first — region &amp; voltage, outlets, current, functions, certification — then an <b>open model on Nebius Token Factory</b> explains the match using only the engine's structured output. No invented models, no invented specs.</p>
+
+    <div class="settings" aria-label="Nebius Token Factory settings">
+      <div class="field">
+        <label for="apiKey">Nebius API key (demo)</label>
+        <input id="apiKey" type="password" autocomplete="off" placeholder="Paste Token Factory API key" />
+      </div>
+      <div class="field">
+        <label for="modelSel">Model</label>
+        <select id="modelSel">
+          <option value="meta-llama/Meta-Llama-3.1-8B-Instruct-fast" selected>meta-llama/Meta-Llama-3.1-8B-Instruct-fast</option>
+          <option value="meta-llama/Meta-Llama-3.3-70B-Instruct">meta-llama/Meta-Llama-3.3-70B-Instruct</option>
+          <option value="meta-llama/Meta-Llama-3.1-70B-Instruct">meta-llama/Meta-Llama-3.1-70B-Instruct</option>
+        </select>
+      </div>
+      <p class="hint"><b>Key handling:</b> kept in this tab's memory only — never stored, never written into the page. Without a key, the assistant still works and shows a rule-based summary instead of the AI explanation.</p>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="grid">
+    <section class="card" id="wizardCard" aria-label="Selection wizard">
+      <div class="progress" id="progress" aria-hidden="true"></div>
+      <div id="stepBody"></div>
+      <div class="navrow">
+        <button class="btn ghost" id="backBtn" type="button">← Back</button>
+        <button class="btn primary" id="nextBtn" type="button">Continue →</button>
+      </div>
+    </section>
+
+    <section class="card hidden" id="resultCard" aria-label="Results"></section>
+
+    <aside class="card rail" aria-label="Your requirements">
+      <h3>Your requirements</h3>
+      <div id="summary"></div>
+      <div class="presets">
+        <p>Demo scenarios</p>
+        <button class="preset" type="button" data-preset="na-etl"><b>North America · ETL</b><br>120V, 8× NEMA 5-15R, 15A, surge</button>
+        <button class="preset" type="button" data-preset="eu-schuko"><b>Europe · Schuko surge</b><br>230V, 6× Schuko, 16A, surge, CE</button>
+        <button class="preset" type="button" data-preset="na-smart"><b>North America · smart</b><br>120V, 8× NEMA 5-15R, 15A, remote switching</button>
+      </div>
+    </aside>
+  </div>
+
+  <section class="card ai hidden" id="aiCard" aria-label="AI explanation">
+    <div class="ai-head">
+      <div>
+        <h3>Why this model</h3>
+        <div class="ai-status" id="aiStatus"></div>
+      </div>
+      <button class="btn small ghost" id="aiRetry" type="button">Generate AI explanation</button>
+    </div>
+    <div class="ai-body" id="aiBody"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Prototype for Merry Shipmas hackathon · DEMU — Ningbo Demu Technology Co., Ltd.</span>
+    <span>Product data v1 (2026-12-13) · <a href="https://www.everoyal.com/contact/" target="_blank" rel="noopener">everoyal.com</a></span>
+  </div>
+</footer>
+
+<script>
+"use strict";
+/* ================= Product data v1 (2026-12-13) — real DEMU models ================= */
+var PRODUCTS = [
+ {"id":"na-us8-15a-etl","model":"DMCN-1UT-Us8-KxFs","name":"Basic Rack PDU 1U 8-Way US 15A ETL Surge 900J","region":"NA","voltage":"125V","outlets":"8x NEMA 5-15R","current":"15A","functions":["surge"],"mounting":"1U 19in","certifications":"ETL (Intertek Control No. 5027349; model code falls within ETL ATM 2511 construction rule for relocatable power taps with surge protection, UL 1363 + UL 1449), FCC","notes":"900J surge, 6 ft 14AWG cable per verified product table. Exact everoyal.com product URL to confirm. Ground direction is ground-up as standard; ground-right is a custom option requiring factory confirmation.","product_url":null,"quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"na-ua8-20a-etl","model":"DMCN-1UT-Ua8-KxFs","name":"Basic Rack PDU 1U 8-Way US 20A ETL Surge 900J","region":"NA","voltage":"125V","outlets":"8x NEMA 5-20R","current":"20A","functions":["surge"],"mounting":"1U 19in","certifications":"ETL (Intertek Control No. 5027349; model code falls within ETL ATM 2511 construction rule, UL 1363 + UL 1449), FCC","notes":"900J surge, 2500W max, 483x45x45mm, NEMA 5-20P plug (verified on product page 2026-12-11).","product_url":"https://www.everoyal.com/product/basic-rack-pdu-1u-8-way-us-20a-etl-surge-900j/","quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"na-us14-15a","model":"DMCN-2UT-Us14-KxFuUt65","name":"Basic Rack PDU 2U 14-Way US 15A Surge with PD65W USB-C","region":"NA","voltage":"125V","outlets":"14x NEMA 5-15R","current":"15A","functions":["surge"],"mounting":"2U 19in","certifications":"ETL (Intertek Control No. 5027349; model code falls cleanly within ETL ATM 2511 construction rule, UL 1363 + UL 1449), FCC. Note: everoyal.com currently lists this model under CE; ETL listing status to confirm before quoting ETL to a buyer.","notes":"1875W max, 483x90x45mm, overload switch, PD fast charging (Ut65 module; PD wattage 30W vs 65W conflict in source material — to be confirmed with factory), 6 ft 14AWG cable.","product_url":null,"quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"na-us6-metered","model":"DMCN-1UT-Us6-KxFuJqUt20","name":"Metered Rack PDU 1U 6-Way US 15A Surge LCD Meter PD20W","region":"NA","voltage":"125V","outlets":"6x NEMA 5-15R","current":"15A","functions":["surge","metered-total"],"mounting":"1U 19in","certifications":"ETL (Intertek Control No. 5027349; model code falls within ETL ATM 2511 construction rule, UL 1363 + UL 1449; function-code order not binding per factory ruling), FCC","notes":"LCD metering display (total metering), 20W PD USB-C fast charging, 483x45x45mm. Surge joules (source image states 2100J) and input plug/cable spec — to be confirmed with factory. Metering accuracy not stated; do not claim ±1%.","product_url":null,"quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"na-ua16-20a","model":"DMCN-2UT-Ua16-KxFs","name":"Basic Rack PDU 2U 16-Way US 20A ETL Surge 900J","region":"NA","voltage":"125V","outlets":"16x NEMA 5-20R","current":"20A","functions":["surge"],"mounting":"2U 19in","certifications":"ETL (Intertek Control No. 5027349; model code falls cleanly within ETL ATM 2511 construction rule, UL 1363 + UL 1449), FCC","notes":"900J surge, 2500W max, 483x90x45mm. Source material lists a 15A US plug with 12AWG 6 ft cable on a 20A-rated unit — plug spec to be confirmed with factory before quoting.","product_url":null,"quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"eu-g6-surge","model":"DMYC-1U-G6-KF","name":"Basic Rack PDU 1U 6-Way Schuko 16A Surge Protection","region":"EU","voltage":"250V","outlets":"6x Schuko (Type F)","current":"16A","functions":["surge"],"mounting":"1U 19in","certifications":"CE (SGS CE LVD VoC SHES2501000769CO + SGS CE EMC VoC SHEM250100029001COC; model code falls within both certificate model rules)","notes":"Double-pole switch, 4000W max, 436.9x45x45mm, 16A EU plug. Surge joules not stated in source material — to be confirmed with factory; do not state a joule figure.","product_url":null,"quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"eu-g6-basic","model":"DMYC-1U-G6-GK","name":"Basic Rack PDU 1U 6-Way Schuko 16A","region":"EU","voltage":"250V","outlets":"6x Schuko (Type F)","current":"16A","functions":["basic"],"mounting":"1U 19in","certifications":"CE (SGS CE LVD VoC SHES2501000769CO + SGS CE EMC VoC SHEM250100029001COC; model code falls within both certificate model rules)","notes":"Overload protection, 4000W max, 420.1x45x45mm, 16A EU plug.","product_url":null,"quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"iec-c8-surge","model":"DMYC-1U-C8-KF","name":"Basic Rack PDU 1U 8-Way IEC C13 10A Surge Protection","region":"IEC","voltage":"250V","outlets":"8x IEC C13","current":"10A","functions":["surge"],"mounting":"1U 19in","certifications":"CE","notes":"Double-pole switch, 2500W max, 489.4x45x45mm, C14 plug, 6 ft cable. Surge joules not stated — to be confirmed with factory.","product_url":null,"quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"iec-ca8-locking-surge","model":"DMYC-1U-CA8-KF","name":"Basic Rack PDU 1U 8-Way Locking IEC C13 10A Surge Protection","region":"IEC","voltage":"250V","outlets":"8x IEC C13 locking","current":"10A","functions":["surge"],"mounting":"1U 19in","certifications":"CE","notes":"Published on everoyal.com 2026-12-12. CA = C13 locking receptacle per naming book. Full model code and surge joules — to be confirmed with factory.","product_url":"https://www.everoyal.com/product/basic-rack-pdu-1u-8-way-locking-iec-c13-10a-surge-protection/","quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"smart-pa12-16a","model":"DMCG-1.2UT-Pa12-ZI","name":"Smart PDU 24-Way Locking C39/C15 16A Metered Remote Monitoring","region":"IEC","voltage":"250V","outlets":"24 outlets (12x locking C39 + 12x locking C15)","current":"16A","functions":["metered-total","remote-switch"],"mounting":"1.2U vertical","certifications":"CE (UDEM Smart PDU CE certificate M.2026.206.C144659, valid to 2031-07-20; model code falls within the certificate family rule)","notes":"Single-phase 250V. Total (input) metering with IP remote monitoring and temperature/humidity monitoring per product attributes. Remote switching granularity, protocol versions (e.g. SNMP version), and metering accuracy are NOT confirmed — do not claim SNMP v3 or ±1%. C39 is the factory term for locking C19 outlets. EU plug, 2.5mm² 6 ft cable, 1060x55x45mm.","product_url":null,"quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"smart-pa24-32a-380v","model":"DMCG-1.2UB-Pa24-6Yy-XZQ","name":"Smart PDU 48-Way Locking C39/C15 32A Three-Phase 380V Metered","region":"IEC","voltage":"380V three-phase","outlets":"48 outlets (24x locking C39 + 24x locking C15)","current":"32A","functions":["metered-total","remote-switch"],"mounting":"1.2U vertical","certifications":"CE (certificate scope for this exact form factor to be confirmed with factory)","notes":"NOT suitable for North America 120V/208V installations — three-phase 380V model for IEC markets. North American smart PDU variants are in development / available via OEM path. 6x 16A hydraulic-magnetic MCB branch protection, 5P 32A plug, 5x6mm² 2m cable. Metering granularity and protocol details — to be confirmed with factory. Outlet count conflict in source material (24 vs 36 vs 48) — attribute file states 48; to be confirmed with factory.","product_url":null,"quote_url":"https://www.everoyal.com/contact/"},
+ {"id":"au-a6-basic","model":"DMYC-1U-A6-Kg","name":"Basic Rack PDU 1U 6-Way AU 10A","region":"AU","voltage":"250V","outlets":"6x AU (Type I)","current":"10A","functions":["basic"],"mounting":"1U 19in","certifications":"CE (EMC basis on file; LVD certificate scope for AU outlets to be confirmed with factory)","notes":"Overload protection, 2500W max, 425.1x45x45mm, AU plug.","product_url":null,"quote_url":"https://www.everoyal.com/contact/"}
+];
+
+/* ================= Rule engine (spec v1) ================= */
+var OUTLET_PATTERNS = {
+  "NEMA_5_15R":"NEMA 5-15R", "NEMA_5_20R":"NEMA 5-20R", "SCHUKO":"Schuko",
+  "IEC_C13":"IEC C13", "IEC_C19_LOCKING":"C39", "AU":"AU", "UK":null
+};
+var CURRENT_LADDER = [10,15,16,20,32,63];
+
+function outletCount(p){ var m = p.outlets.match(/\d+/); return m ? parseInt(m[0],10) : 0; }
+function currentNum(p){ return parseInt(p.current,10); }
+function is380(p){ return p.voltage.indexOf("380V") !== -1; }
+
+function regionOk(p, req){
+  if (req.region === "NA_120") return p.region === "NA" && p.voltage === "125V";
+  if (req.region === "NA_208") return false; /* no standard 208V model — OEM path */
+  if (req.region === "EU_230") return (p.region === "EU" || p.region === "IEC") && p.voltage.indexOf("250V") !== -1;
+  if (req.region === "AU_240") return p.region === "AU";
+  /* OTHER: 380V only for 32A/63A requests */
+  if (is380(p)) return req.current === 32 || req.current === 63;
+  return true;
+}
+function outletTypeOk(p, req){
+  var pat = OUTLET_PATTERNS[req.outletType];
+  if (!pat) return false;
+  if (req.outletType === "IEC_C19_LOCKING") return p.outlets.indexOf("C39") !== -1 || p.outlets.indexOf("C19 locking") !== -1;
+  return p.outlets.indexOf(pat) !== -1;
+}
+function currentOk(p, req){
+  var c = currentNum(p);
+  if (c === req.current) return true;
+  if (c < req.current) return false;
+  /* one step above on the ladder (15A demand -> 20A product also allowed) */
+  var idx = CURRENT_LADDER.indexOf(req.current);
+  if (idx >= 0 && CURRENT_LADDER[idx+1] === c) return true;
+  if (req.current === 15 && c === 20) return true;
+  return false;
+}
+function functionsOk(p, req){
+  return req.functions.every(function(f){ return f === "basic" || p.functions.indexOf(f) !== -1; });
+}
+function certOk(p, req){
+  if (req.cert === "ETL") return p.certifications.indexOf("ETL") !== -1;
+  if (req.cert === "CE") return p.certifications.indexOf("CE") !== -1;
+  return true;
+}
+function hardFilter(p, req){
+  return regionOk(p,req) && outletTypeOk(p,req) && outletCount(p) >= req.outletCount
+      && currentOk(p,req) && functionsOk(p,req) && certOk(p,req);
+}
+function sortCandidates(list, req){
+  return list.slice().sort(function(a,b){
+    var da = outletCount(a) - req.outletCount, db = outletCount(b) - req.outletCount;
+    if (da !== db) return da - db;
+    var ca = currentNum(a) === req.current ? 0 : 1, cb = currentNum(b) === req.current ? 0 : 1;
+    if (ca !== cb) return ca - cb;
+    var want = req.functions.filter(function(f){return f!=="basic";}).length;
+    var ea = a.functions.filter(function(f){return f!=="basic";}).length - want;
+    var eb = b.functions.filter(function(f){return f!=="basic";}).length - want;
+    if (ea !== eb) return ea - eb;
+    var ma, mb;
+    if (req.outletCount > 16){ ma = a.mounting.indexOf("vertical")!==-1?0:1; mb = b.mounting.indexOf("vertical")!==-1?0:1; }
+    else { ma = a.mounting === "1U 19in"?0:1; mb = b.mounting === "1U 19in"?0:1; }
+    if (ma !== mb) return ma - mb;
+    return a.id < b.id ? -1 : 1;
+  });
+}
+
+var FUNC_LABELS = {"basic":"Basic distribution","surge":"Surge protection","metered-total":"Metering (total / input)","metered-outlet":"Metering (per outlet)","remote-switch":"Remote switching"};
+var REGION_LABELS = {"NA_120":"North America · 120V","NA_208":"North America · 208V","EU_230":"Europe · 230V","AU_240":"Australia · 240V","OTHER":"Other / three-phase"};
+var OUTLET_LABELS = {"NEMA_5_15R":"NEMA 5-15R","NEMA_5_20R":"NEMA 5-20R","SCHUKO":"Schuko (Type F)","IEC_C13":"IEC C13","IEC_C19_LOCKING":"IEC C19 locking (C39)","AU":"AU (Type I)","UK":"UK (Type G)"};
+
+function matchReasons(p, req){
+  var r = [];
+  r.push("Region/voltage: " + REGION_LABELS[req.region] + " → " + p.region + " " + p.voltage + " model");
+  r.push("Outlets: " + p.outlets + " (you asked for at least " + req.outletCount + " × " + OUTLET_LABELS[req.outletType] + ")");
+  if (currentNum(p) === req.current) r.push("Current: " + p.current + " — exact match with your " + req.current + "A requirement");
+  else r.push("Current: " + p.current + " rated, one step above your " + req.current + "A requirement — plug and branch circuit must be matched to the higher rating");
+  var fns = req.functions.filter(function(f){return f!=="basic";});
+  if (fns.length) r.push("Functions covered: " + fns.map(function(f){return FUNC_LABELS[f];}).join(", "));
+  else r.push("Basic power distribution, no extra functions required");
+  if (req.cert === "ETL") r.push("Certification: ETL scope as stated on the card (Intertek Control No. 5027349)");
+  else if (req.cert === "CE") r.push("Certification: CE scope as stated on the card");
+  r.push("Mounting: " + p.mounting);
+  return r;
+}
+function confirmations(p){
+  var out = [];
+  (p.notes || "").split(/(?<=[.;])\s+/).forEach(function(s){
+    if (s.indexOf("to be confirmed with factory") !== -1 || s.indexOf("NOT confirmed") !== -1 || s.indexOf("not stated") !== -1)
+      out.push(s.replace(/\s+/g," ").trim());
+  });
+  if (p.certifications.indexOf("to confirm") !== -1)
+    out.push("Certification listing status: " + p.certifications.split("Note:")[1].trim());
+  return out;
+}
+
+/* Fallback: closest standard model + engine-generated gaps.
+   Safety rule: 380V three-phase never appears for North America. */
+function closestModel(req){
+  var pool = PRODUCTS.filter(function(p){
+    if (req.region === "NA_120" || req.region === "NA_208") return p.region === "NA" && !is380(p);
+    if (req.region === "EU_230") return (p.region === "EU" || p.region === "IEC") && !is380(p);
+    if (req.region === "AU_240") return p.region === "AU";
+    return true;
+  });
+  if (!pool.length) pool = PRODUCTS.filter(function(p){ return !is380(p); });
+  function score(p){
+    var s = 0;
+    if (!outletTypeOk(p,req)) s += 40;
+    if (outletCount(p) < req.outletCount) s += 20 + (req.outletCount - outletCount(p));
+    else s += Math.min(outletCount(p) - req.outletCount, 10) * 0.1;
+    if (currentNum(p) < req.current) s += 25;
+    else if (!currentOk(p,req)) s += 8;
+    req.functions.forEach(function(f){ if (f!=="basic" && p.functions.indexOf(f)===-1) s += 15; });
+    if (!certOk(p,req)) s += 12;
+    return s;
+  }
+  return pool.slice().sort(function(a,b){
+    var d = score(a) - score(b);
+    return d !== 0 ? d : (a.id < b.id ? -1 : 1);
+  })[0];
+}
+function gapList(req, closest){
+  var gaps = [];
+  if (req.region === "NA_208")
+    gaps.push("No standard 208V North American model in the current range — 208V smart variants are in development / available via the OEM path.");
+  if ((req.region === "NA_120" || req.region === "NA_208") &&
+      (req.functions.indexOf("remote-switch") !== -1 || req.functions.indexOf("metered-outlet") !== -1))
+    gaps.push("North American smart PDU variants (remote switching) are in development / available via the OEM path; current smart models are 250V / 380V IEC versions.");
+  if (req.region === "NA_120" || req.region === "NA_208")
+    gaps.push("380V three-phase models are not suitable for North America 120V/208V installations and were excluded.");
+  if (req.functions.indexOf("metered-outlet") !== -1)
+    gaps.push("Per-outlet metering is not available in the current standard range (the smart line is total/input metering) — OEM customization path.");
+  if (req.outletType === "UK")
+    gaps.push("No standard UK (Type G) model in the current v1 range — OEM customization path.");
+  if (req.current === 63)
+    gaps.push("No standard 63A model in the current v1 range — OEM customization path.");
+  if (closest){
+    if (!outletTypeOk(closest,req))
+      gaps.push("Closest standard model uses " + closest.outlets + ", not " + OUTLET_LABELS[req.outletType] + ".");
+    if (outletCount(closest) < req.outletCount)
+      gaps.push("Closest standard model has " + outletCount(closest) + " outlets, fewer than the " + req.outletCount + " requested.");
+    if (currentNum(closest) !== req.current)
+      gaps.push("Closest standard model is rated " + closest.current + " vs your " + req.current + "A requirement.");
+    req.functions.forEach(function(f){
+      if (f !== "basic" && f !== "metered-outlet" && closest.functions.indexOf(f) === -1)
+        gaps.push("Closest standard model does not include: " + FUNC_LABELS[f] + ".");
+    });
+    if (!certOk(closest,req))
+      gaps.push("Closest standard model does not carry the requested " + req.cert + " certification scope.");
+  }
+  return gaps;
+}
+
+function runEngine(req){
+  var candidates = sortCandidates(PRODUCTS.filter(function(p){ return hardFilter(p,req); }), req);
+  if (candidates.length){
+    return { fallback:false, recommended:candidates[0], alternatives:candidates.slice(1,3),
+             match_reasons:matchReasons(candidates[0],req),
+             gaps_and_confirmations:confirmations(candidates[0]) };
+  }
+  var closest = closestModel(req);
+  return { fallback:true, recommended:null, alternatives:[], closest:closest,
+           gaps:gapList(req,closest),
+           match_reasons:[], gaps_and_confirmations:closest ? confirmations(closest) : [] };
+}
+
+/* ================= Wizard state ================= */
+var STEPS = [
+  { key:"region", title:"Where will it be installed?", sub:"Region and supply voltage decide which models are even eligible — a 380V three-phase unit never belongs in a North American rack.",
+    options:[
+      {v:"NA_120",t:"North America · 120V",d:"US / Canada standard rack power"},
+      {v:"NA_208",t:"North America · 208V",d:"Data-center 208V feeds"},
+      {v:"EU_230",t:"Europe · 230V",d:"Schuko / IEC environments"},
+      {v:"AU_240",t:"Australia · 240V",d:"AU Type I outlets"},
+      {v:"OTHER",t:"Other / three-phase",d:"IEC markets, incl. 380V three-phase"}
+    ]},
+  { key:"outlets", title:"Which outlets, and how many?", sub:"Pick the receptacle type your equipment plugs into, then the minimum count you need." },
+  { key:"current", title:"Total current rating?", sub:"Match your branch circuit. A model one step above your requirement can still qualify, with a plug/circuit check.",
+    options:[
+      {v:10,t:"10A",d:"IEC C13 / AU class"},
+      {v:15,t:"15A",d:"NEMA 5-15 class"},
+      {v:16,t:"16A",d:"Schuko / IEC 16A class"},
+      {v:20,t:"20A",d:"NEMA 5-20 class"},
+      {v:32,t:"32A",d:"High-density / three-phase"},
+      {v:63,t:"63A",d:"Large three-phase feeds"}
+    ]},
+  { key:"functions", title:"What should it do?", sub:"Select everything you need. “Basic” means plain distribution with no extra functions.", multi:true,
+    options:[
+      {v:"basic",t:"Basic distribution",d:"No extra functions"},
+      {v:"surge",t:"Surge protection",d:"Built-in surge module"},
+      {v:"metered-total",t:"Metering — total",d:"Input/total power metering"},
+      {v:"metered-outlet",t:"Metering — per outlet",d:"Outlet-level metering"},
+      {v:"remote-switch",t:"Remote switching",d:"Network-controlled outlets"}
+    ]},
+  { key:"cert", title:"Certification requirement?", sub:"We only claim certification scope that is on file for the exact model code — the scope text is shown verbatim on the result card.",
+    options:[
+      {v:"ETL",t:"ETL required",d:"North America hard requirement"},
+      {v:"CE",t:"CE required",d:"European conformity"},
+      {v:"NONE",t:"No hard requirement",d:"Show scope as-is"}
+    ]}
+];
+var OUTLET_OPTIONS = [
+  {v:"NEMA_5_15R",t:"NEMA 5-15R",d:"North America 15A"},
+  {v:"NEMA_5_20R",t:"NEMA 5-20R",d:"North America 20A"},
+  {v:"SCHUKO",t:"Schuko (Type F)",d:"Europe"},
+  {v:"IEC_C13",t:"IEC C13",d:"Incl. locking variants"},
+  {v:"IEC_C19_LOCKING",t:"IEC C19 locking",d:"Factory term: C39"},
+  {v:"AU",t:"AU (Type I)",d:"Australia"},
+  {v:"UK",t:"UK (Type G)",d:"United Kingdom"}
+];
+
+var state = { step:0, region:null, outletType:null, outletCount:8, current:null, functions:["basic"], cert:null };
+var lastResult = null, lastReq = null;
+
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function $(id){ return document.getElementById(id); }
+
+function stepValid(i){
+  if (i===0) return !!state.region;
+  if (i===1) return !!state.outletType && state.outletCount>=1;
+  if (i===2) return !!state.current;
+  if (i===3) return state.functions.length>0;
+  if (i===4) return !!state.cert;
+  return true;
+}
+
+function renderProgress(){
+  var html = "";
+  for (var i=0;i<STEPS.length;i++){
+    var cls = i<state.step ? "done" : (i===state.step ? "now" : "");
+    html += '<div class="seg '+cls+'"></div>';
+  }
+  $("progress").innerHTML = html;
+}
+
+function optionBtn(o, selected, multi){
+  return '<button type="button" class="opt" role="'+(multi?"checkbox":"radio")+'" aria-checked="'+(!!selected)+'" data-v="'+esc(o.v)+'">'
+       + '<span class="t">'+esc(o.t)+'</span><span class="d">'+esc(o.d)+'</span></button>';
+}
+
+function renderStep(){
+  renderProgress();
+  var s = STEPS[state.step];
+  var html = '<div class="step-meta"><span class="step-count">Step '+(state.step+1)+' of '+STEPS.length+'</span></div>'
+           + '<h2 class="q">'+esc(s.title)+'</h2><p class="q-sub">'+esc(s.sub)+'</p>';
+  if (s.key === "outlets"){
+    html += '<div class="options" role="radiogroup" aria-label="Outlet type">';
+    OUTLET_OPTIONS.forEach(function(o){ html += optionBtn(o, state.outletType===o.v, false); });
+    html += '</div>'
+      + '<div class="count-row"><label for="countInput">Minimum outlets</label>'
+      + '<span class="stepper"><button type="button" id="cntMinus" aria-label="Fewer outlets">−</button>'
+      + '<input id="countInput" type="number" min="1" max="64" value="'+state.outletCount+'" inputmode="numeric" />'
+      + '<button type="button" id="cntPlus" aria-label="More outlets">+</button></span>'
+      + '<span class="chips">' + [6,8,12,14,16,24,36,48].map(function(n){
+          return '<button type="button" class="chip" data-n="'+n+'" aria-pressed="'+(state.outletCount===n)+'">'+n+'</button>';
+        }).join("") + '</span></div>';
+  } else if (s.multi){
+    html += '<div class="options" role="group" aria-label="Functions">';
+    s.options.forEach(function(o){ html += optionBtn(o, state.functions.indexOf(o.v)!==-1, true); });
+    html += '</div>';
+  } else {
+    var cur = s.key==="region" ? state.region : s.key==="current" ? state.current : state.cert;
+    html += '<div class="options" role="radiogroup" aria-label="'+esc(s.title)+'">';
+    s.options.forEach(function(o){ html += optionBtn(o, String(cur)===String(o.v), false); });
+    html += '</div>';
+  }
+  $("stepBody").innerHTML = html;
+
+  /* wire options */
+  var opts = $("stepBody").querySelectorAll(".opt");
+  opts.forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var v = btn.getAttribute("data-v");
+      if (s.key==="region") state.region = v;
+      else if (s.key==="outlets") state.outletType = v;
+      else if (s.key==="current") state.current = parseInt(v,10);
+      else if (s.key==="cert") state.cert = v;
+      else if (s.key==="functions"){
+        if (v === "basic") state.functions = ["basic"];
+        else {
+          state.functions = state.functions.filter(function(f){return f!=="basic";});
+          var i = state.functions.indexOf(v);
+          if (i>=0) state.functions.splice(i,1); else state.functions.push(v);
+          if (!state.functions.length) state.functions = ["basic"];
+        }
+      }
+      renderStep(); renderSummary();
+    });
+  });
+  if (s.key === "outlets"){
+    var input = $("countInput");
+    function setCount(n){
+      n = Math.max(1, Math.min(64, parseInt(n,10) || 1));
+      state.outletCount = n; input.value = n;
+      $("stepBody").querySelectorAll(".chip").forEach(function(c){
+        c.setAttribute("aria-pressed", String(parseInt(c.getAttribute("data-n"),10)===n));
+      });
+      renderSummary(); syncNav();
+    }
+    input.addEventListener("change", function(){ setCount(input.value); });
+    input.addEventListener("input", function(){ setCount(input.value); });
+    $("cntMinus").addEventListener("click", function(){ setCount(state.outletCount-1); });
+    $("cntPlus").addEventListener("click", function(){ setCount(state.outletCount+1); });
+    $("stepBody").querySelectorAll(".chip").forEach(function(c){
+      c.addEventListener("click", function(){ setCount(c.getAttribute("data-n")); });
+    });
+  }
+  syncNav();
+}
+function syncNav(){
+  $("backBtn").style.display = state.step===0 ? "none" : "";
+  $("nextBtn").textContent = state.step===STEPS.length-1 ? "See recommendation →" : "Continue →";
+  $("nextBtn").disabled = !stepValid(state.step);
+}
+
+function summaryRows(){
+  return [
+    {step:0,k:"Region",v:state.region?REGION_LABELS[state.region]:null},
+    {step:1,k:"Outlets",v:state.outletType?(state.outletCount+" × "+OUTLET_LABELS[state.outletType]):null},
+    {step:2,k:"Current",v:state.current?(state.current+"A"):null},
+    {step:3,k:"Functions",v:state.functions.map(function(f){return FUNC_LABELS[f];}).join(", ")},
+    {step:4,k:"Certification",v:state.cert?({ETL:"ETL required",CE:"CE required",NONE:"No hard requirement"})[state.cert]:null}
+  ];
+}
+function renderSummary(){
+  $("summary").innerHTML = summaryRows().map(function(r){
+    return '<button type="button" class="sum-item" data-step="'+r.step+'"><span class="k">'+esc(r.k)+'</span>'
+         + '<span class="v'+(r.v?"":" empty")+'">'+esc(r.v||"Not set — tap to answer")+'</span></button>';
+  }).join("");
+  $("summary").querySelectorAll(".sum-item").forEach(function(b){
+    b.addEventListener("click", function(){
+      showWizard(); state.step = parseInt(b.getAttribute("data-step"),10); renderStep();
+      $("wizardCard").scrollIntoView({behavior:"smooth",block:"start"});
+    });
+  });
+}
+
+/* ================= Results ================= */
+function suitability(p){
+  if (is380(p)) return "Three-phase 380V IEC installations — not for North America 120V/208V";
+  if (p.region==="NA") return "North American 120V rack / relocatable power tap applications";
+  if (p.region==="EU") return "European 230V rack installations (Schuko)";
+  if (p.region==="AU") return "Australian 240V rack installations";
+  return "IEC C13/C19 rack environments (250V)";
+}
+function productCard(p, kind, req, extraHtml){
+  var tag = kind==="top" ? '<span class="tag top">Recommended</span>'
+          : kind==="closest" ? '<span class="tag closest">Closest standard model</span>'
+          : '<span class="tag alt">Alternative</span>';
+  var boundary = is380(p)
+    ? '<div class="boundary"><b>Three-phase boundary:</b> this is a 380V three-phase model for IEC markets. It is <b>not suitable for North America 120V/208V</b> installations.</div>' : "";
+  var fns = p.functions.map(function(f){return FUNC_LABELS[f]||f;}).join(", ");
+  var html = '<article class="product'+(kind==="top"?" top":"")+'">' + tag
+    + '<div class="model">'+esc(p.model)+'</div>'
+    + '<p class="pname">'+esc(p.name)+'</p>'
+    + boundary
+    + '<div class="specs">'
+    +   '<div class="spec"><div class="k">Outlets</div><div class="v">'+esc(p.outlets)+'</div></div>'
+    +   '<div class="spec"><div class="k">Current</div><div class="v">'+esc(p.current)+'</div></div>'
+    +   '<div class="spec"><div class="k">Voltage</div><div class="v">'+esc(p.voltage)+'</div></div>'
+    +   '<div class="spec"><div class="k">Mounting</div><div class="v">'+esc(p.mounting)+'</div></div>'
+    +   '<div class="spec"><div class="k">Functions</div><div class="v">'+esc(fns)+'</div></div>'
+    +   '<div class="spec"><div class="k">Suited for</div><div class="v">'+esc(suitability(p))+'</div></div>'
+    + '</div>'
+    + '<div class="certbox"><div class="k">Certification scope (as on file)</div><p>'+esc(p.certifications)+'</p></div>'
+    + '<p class="notes"><b>Notes:</b> '+esc(p.notes)+'</p>'
+    + (extraHtml||"")
+    + '<div class="actions">'
+    +   '<a class="btn primary small" href="'+esc(p.quote_url)+'" target="_blank" rel="noopener">GET A QUOTE</a>'
+    +   (p.product_url ? '<a class="btn ghost small" href="'+esc(p.product_url)+'" target="_blank" rel="noopener">View on everoyal.com ↗</a>' : "")
+    + '</div></article>';
+  return html;
+}
+
+function currentReq(){
+  return { region:state.region, outletType:state.outletType, outletCount:state.outletCount,
+           current:state.current, functions:state.functions.slice(), cert:state.cert };
+}
+function reqLine(req){
+  return REGION_LABELS[req.region] + " · " + req.outletCount + " × " + OUTLET_LABELS[req.outletType]
+       + " · " + req.current + "A · " + req.functions.map(function(f){return FUNC_LABELS[f];}).join(", ")
+       + " · " + ({ETL:"ETL required",CE:"CE required",NONE:"no hard certification requirement"})[req.cert];
+}
+
+function showResults(){
+  var req = currentReq();
+  var res = runEngine(req);
+  lastReq = req; lastResult = res;
+  var html = '<div class="result-head"><div><h2>'+(res.fallback?"No standard match":"Your recommendation")+'</h2>'
+           + '<p class="req-line">'+esc(reqLine(req))+'</p></div>'
+           + '<button class="btn ghost small" id="modifyBtn" type="button">Modify answers</button></div>';
+  if (!res.fallback){
+    var matchHtml = '<ul class="match-list">' + res.match_reasons.map(function(r){return "<li>"+esc(r)+"</li>";}).join("") + '</ul>';
+    html += productCard(res.recommended, "top", req, matchHtml);
+    res.alternatives.forEach(function(p){ html += productCard(p, "alt", req, ""); });
+  } else {
+    html += '<div class="fallback-banner"><h3>No standard model matches — OEM customization to confirm</h3>'
+      + '<p>DEMU supports OEM/ODM customization (outlet configuration, current, functions, cable and plug can all be confirmed per project). Submit your requirements via GET A QUOTE — feasibility is confirmed by the factory before any quotation.</p>'
+      + '<ul class="gap-list">' + res.gaps.map(function(g){return "<li>"+esc(g)+"</li>";}).join("") + '</ul>'
+      + '<div class="actions"><a class="btn primary small" href="https://www.everoyal.com/contact/" target="_blank" rel="noopener">GET A QUOTE</a></div></div>';
+    if (res.closest) html += productCard(res.closest, "closest", req, "");
+  }
+  $("resultCard").innerHTML = html;
+  $("wizardCard").classList.add("hidden");
+  $("resultCard").classList.remove("hidden");
+  $("aiCard").classList.remove("hidden");
+  $("modifyBtn").addEventListener("click", function(){ showWizard(); state.step = 0; renderStep(); });
+  renderSummary();
+  $("resultCard").scrollIntoView({behavior:"smooth",block:"start"});
+  explain();
+}
+function showWizard(){
+  $("resultCard").classList.add("hidden");
+  $("aiCard").classList.add("hidden");
+  $("wizardCard").classList.remove("hidden");
+}
+
+/* ================= Explanation layer (Nebius Token Factory) ================= */
+function enginePayload(req, res){
+  return {
+    user_requirements: {
+      region_voltage: req.region, outlet_type: req.outletType, outlet_count: req.outletCount,
+      current: req.current + "A", functions: req.functions, certification: req.cert
+    },
+    recommended: res.recommended || null,
+    alternatives: res.alternatives || [],
+    closest_standard_model: res.closest || null,
+    match_reasons: res.match_reasons,
+    gaps_and_confirmations: res.gaps_and_confirmations,
+    fallback: res.fallback ? {
+      core_sentence: "No standard model matches — OEM customization to confirm",
+      gaps: res.gaps
+    } : null
+  };
+}
+var SYSTEM_PROMPT = [
+  "You are the explanation layer of the DEMU PDU Selection Assistant.",
+  "A deterministic rule engine has already selected the model(s). You never select, substitute, or invent models.",
+  "You may only cite field values that appear in the JSON input. Any parameter not present in the input must be described as \"to be confirmed with factory\".",
+  "Never mention prices, lead times, or stock. Never promise certification beyond the scope text given in the input.",
+  "Never claim SNMP versions, metering accuracy, surge joules, or protocol details unless they appear verbatim in the input.",
+  "Structure your answer in short paragraphs:",
+  "1) Why this model (cite match_reasons). If fallback is present, keep its core_sentence verbatim as your first sentence and explain the gaps instead.",
+  "2) How it differs from the alternative(s) or closest standard model (field comparison only).",
+  "3) Two or three points to confirm next (cite gaps_and_confirmations).",
+  "4) End by pointing to the GET A QUOTE entry at https://www.everoyal.com/contact/ .",
+  "Write in clear English for an IT buyer. Keep it under 220 words."
+].join("\n");
+
+function templateExplanation(req, res){
+  var parts = [];
+  if (!res.fallback){
+    var p = res.recommended;
+    parts.push("<p><b>"+esc(p.model)+"</b> is the closest standard match for your requirements:</p>");
+    parts.push('<ul>'+res.match_reasons.map(function(r){return "<li>"+esc(r)+"</li>";}).join("")+'</ul>');
+    if (res.alternatives.length){
+      parts.push("<p>Compared with the alternative"+(res.alternatives.length>1?"s":"")+" ("
+        + res.alternatives.map(function(a){return "<b>"+esc(a.model)+"</b> — "+esc(a.outlets)+", "+esc(a.current)+", "+esc(a.mounting);}).join("; ")
+        + "), the recommended model fits your outlet count and current rating most closely.</p>");
+    }
+    if (res.gaps_and_confirmations.length){
+      parts.push("<p>Points to confirm with the factory before ordering:</p><ul>"
+        + res.gaps_and_confirmations.map(function(g){return "<li>"+esc(g)+"</li>";}).join("") + "</ul>");
+    }
+  } else {
+    parts.push("<p><b>No standard model matches — OEM customization to confirm.</b></p>");
+    parts.push('<ul>'+res.gaps.map(function(g){return "<li>"+esc(g)+"</li>";}).join("")+'</ul>');
+    if (res.closest)
+      parts.push("<p>The closest standard model is <b>"+esc(res.closest.model)+"</b> ("+esc(res.closest.outlets)+", "+esc(res.closest.current)+"), shown above with its gaps. Anything beyond that is an OEM/ODM customization, confirmed by the factory per project.</p>");
+  }
+  parts.push('<p>Next step: <a href="https://www.everoyal.com/contact/" target="_blank" rel="noopener">GET A QUOTE</a> with these requirements.</p>');
+  return parts.join("");
+}
+
+function setAiStatus(html){ $("aiStatus").innerHTML = html; }
+function renderAiText(text){
+  var safe = esc(text);
+  safe = safe.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  var paras = safe.split(/\n{2,}/).map(function(block){
+    var lines = block.split("\n").filter(function(l){return l.trim();});
+    if (lines.length && lines.every(function(l){return /^\s*[-•]\s+/.test(l);})){
+      return "<ul>"+lines.map(function(l){return "<li>"+l.replace(/^\s*[-•]\s+/,"")+"</li>";}).join("")+"</ul>";
+    }
+    return "<p>"+lines.join("<br>")+"</p>";
+  });
+  return paras.join("");
+}
+
+function explain(){
+  var req = lastReq, res = lastResult;
+  if (!req || !res) return;
+  var key = $("apiKey").value.trim();
+  var model = $("modelSel").value;
+  if (!key){
+    setAiStatus('Model: <span class="mono">'+esc(model)+'</span> · <span class="st-err">no API key entered</span>');
+    $("aiBody").innerHTML = '<span class="ai-note">AI explanation unavailable — showing rule-based summary</span>'
+                          + templateExplanation(req, res);
+    return;
+  }
+  setAiStatus('Model: <span class="mono">'+esc(model)+'</span> · <span class="st-run">calling Nebius Token Factory…</span>');
+  $("aiBody").innerHTML = '<p><span class="spinner"></span>Generating explanation from the rule engine output…</p>';
+  var t0 = Date.now();
+  fetch("https://api.tokenfactory.nebius.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+    body: JSON.stringify({
+      model: model,
+      temperature: 0.3,
+      max_tokens: 600,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: "Rule engine output (JSON):\n" + JSON.stringify(enginePayload(req, res), null, 2) }
+      ]
+    })
+  }).then(function(r){
+    if (!r.ok) return r.text().then(function(t){ throw new Error("HTTP " + r.status + (t ? " — " + t.slice(0,160) : "")); });
+    return r.json();
+  }).then(function(data){
+    var text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    if (!text) throw new Error("Empty response from model");
+    var secs = ((Date.now()-t0)/1000).toFixed(1);
+    setAiStatus('Model: <span class="mono">'+esc(model)+'</span> · <span class="st-ok">Nebius Token Factory responded</span> in '+secs+'s');
+    $("aiBody").innerHTML = renderAiText(text);
+  }).catch(function(err){
+    setAiStatus('Model: <span class="mono">'+esc(model)+'</span> · <span class="st-err">call failed: '+esc(err.message||err)+'</span>');
+    $("aiBody").innerHTML = '<span class="ai-note">AI explanation unavailable — showing rule-based summary</span>'
+                          + templateExplanation(req, res);
+  });
+}
+
+/* ================= Wiring ================= */
+$("backBtn").addEventListener("click", function(){
+  if (state.step > 0){ state.step--; renderStep(); }
+});
+$("nextBtn").addEventListener("click", function(){
+  if (!stepValid(state.step)) return;
+  if (state.step < STEPS.length-1){ state.step++; renderStep(); }
+  else showResults();
+});
+$("aiRetry").addEventListener("click", explain);
+
+var PRESETS = {
+  "na-etl":    { region:"NA_120", outletType:"NEMA_5_15R", outletCount:8, current:15, functions:["surge"], cert:"ETL" },
+  "eu-schuko": { region:"EU_230", outletType:"SCHUKO", outletCount:6, current:16, functions:["surge"], cert:"CE" },
+  "na-smart":  { region:"NA_120", outletType:"NEMA_5_15R", outletCount:8, current:15, functions:["remote-switch"], cert:"ETL" }
+};
+document.querySelectorAll("[data-preset]").forEach(function(b){
+  b.addEventListener("click", function(){
+    var p = PRESETS[b.getAttribute("data-preset")];
+    state.region = p.region; state.outletType = p.outletType; state.outletCount = p.outletCount;
+    state.current = p.current; state.functions = p.functions.slice(); state.cert = p.cert;
+    state.step = STEPS.length - 1;
+    renderStep(); renderSummary(); showResults();
+  });
+});
+
+renderStep();
+renderSummary();
+</script>
+</body>
+</html>
