@@ -78,6 +78,18 @@
   .settings select{max-width:min(360px,78vw)}
   .settings .hint{font-size:13px;color:var(--faint);flex-basis:100%}
   .settings .hint b{color:var(--muted)}
+  .provider-toggle{display:inline-flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+  .provider-toggle button{
+    background:var(--bg);border:0;color:var(--muted);padding:9px 16px;min-height:42px;
+    font-weight:600;font-size:14.5px;white-space:nowrap;
+  }
+  .provider-toggle button + button{border-left:1px solid var(--line2)}
+  .provider-toggle button[aria-pressed="true"]{background:var(--red);color:#fff}
+  .provider-fields{display:contents}
+  @media (max-width:560px){
+    .provider-toggle{display:flex;width:100%}
+    .provider-toggle button{flex:1;padding:9px 6px;font-size:13.5px}
+  }
 
   /* ---------- layout ---------- */
   main{padding:26px 0 10px}
@@ -237,25 +249,48 @@
   <div class="wrap head-in">
     <div class="brandrow">
       <span class="brand">DEMU</span>
-      <span class="nebius-badge"><span class="dot"></span>Runs on <b>Nebius Token Factory</b> (open models)</span>
+      <span class="nebius-badge" id="providerBadge"><span class="dot"></span><span>Open-model inference: <b>Nebius Token Factory</b> · ASI:One (backup provider)</span></span>
     </div>
     <h1>PDU Selection <span class="accent">Assistant</span></h1>
-    <p class="lede">Answer five questions. A <b>deterministic rule engine</b> screens real DEMU rack PDU models first — region &amp; voltage, outlets, current, functions, certification — then an <b>open model on Nebius Token Factory</b> explains the match using only the engine's structured output. No invented models, no invented specs.</p>
+    <p class="lede">Answer five questions. A <b>deterministic rule engine</b> screens real DEMU rack PDU models first — region &amp; voltage, outlets, current, functions, certification — then an <b>open model on Nebius Token Factory</b> (ASI:One available as backup provider) explains the match using only the engine's structured output. No invented models, no invented specs.</p>
 
-    <div class="settings" aria-label="Nebius Token Factory settings">
+    <div class="settings" aria-label="Inference provider settings">
       <div class="field">
-        <label for="apiKey">Nebius API key (demo)</label>
-        <input id="apiKey" type="password" autocomplete="off" placeholder="Paste Token Factory API key" />
+        <label id="providerLabel">Inference provider</label>
+        <div class="provider-toggle" role="group" aria-labelledby="providerLabel">
+          <button type="button" id="providerNebius" aria-pressed="true">Nebius Token Factory</button>
+          <button type="button" id="providerAsi" aria-pressed="false">ASI:One · backup</button>
+        </div>
       </div>
-      <div class="field">
-        <label for="modelSel">Model</label>
-        <select id="modelSel">
-          <option value="meta-llama/Meta-Llama-3.1-8B-Instruct-fast" selected>meta-llama/Meta-Llama-3.1-8B-Instruct-fast</option>
-          <option value="meta-llama/Meta-Llama-3.3-70B-Instruct">meta-llama/Meta-Llama-3.3-70B-Instruct</option>
-          <option value="meta-llama/Meta-Llama-3.1-70B-Instruct">meta-llama/Meta-Llama-3.1-70B-Instruct</option>
-        </select>
+      <div class="provider-fields" id="nebiusFields">
+        <div class="field">
+          <label for="apiKey">Nebius API key (demo)</label>
+          <input id="apiKey" type="password" autocomplete="off" placeholder="Paste Token Factory API key" />
+        </div>
+        <div class="field">
+          <label for="modelSel">Nebius model</label>
+          <select id="modelSel">
+            <option value="meta-llama/Meta-Llama-3.1-8B-Instruct-fast" selected>meta-llama/Meta-Llama-3.1-8B-Instruct-fast</option>
+            <option value="meta-llama/Meta-Llama-3.3-70B-Instruct">meta-llama/Meta-Llama-3.3-70B-Instruct</option>
+            <option value="meta-llama/Meta-Llama-3.1-70B-Instruct">meta-llama/Meta-Llama-3.1-70B-Instruct</option>
+          </select>
+        </div>
       </div>
-      <p class="hint"><b>Key handling:</b> kept in this tab's memory only — never stored, never written into the page. Without a key, the assistant still works and shows a rule-based summary instead of the AI explanation.</p>
+      <div class="provider-fields hidden" id="asiFields">
+        <div class="field">
+          <label for="asiApiKey">ASI:One API key (backup)</label>
+          <input id="asiApiKey" type="password" autocomplete="off" placeholder="Paste ASI:One API key (sk_…)" />
+        </div>
+        <div class="field">
+          <label for="asiModelSel">ASI:One model</label>
+          <select id="asiModelSel">
+            <option value="asi1-mini" selected>asi1-mini (fastest)</option>
+            <option value="asi1">asi1 (general-purpose)</option>
+            <option value="asi1-ultra">asi1-ultra (most capable)</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint"><b>Key handling:</b> each provider's key is kept in this tab's memory only — never stored, never written into the page. Switching provider re-runs the explanation when results are on screen, so the backup can be tested live. Without a key for the selected provider, the assistant still works and shows a rule-based summary instead of the AI explanation. ASI:One usage and balance are shown in your ASI:One account (<a href="https://docs.asi1.ai/documentation/models" target="_blank" rel="noopener">ASI:One models &amp; pricing docs</a>).</p>
     </div>
   </div>
 </header>
@@ -739,7 +774,7 @@ function showWizard(){
   $("wizardCard").classList.remove("hidden");
 }
 
-/* ================= Explanation layer (Nebius Token Factory) ================= */
+/* ============ Explanation layer (Nebius primary · ASI:One backup) ============ */
 function enginePayload(req, res){
   return {
     user_requirements: {
@@ -810,45 +845,129 @@ function renderAiText(text){
   return paras.join("");
 }
 
+/* Both providers speak the OpenAI-compatible POST /chat/completions surface.
+   Nebius Token Factory is the primary (hackathon) provider; ASI:One is the
+   backup. ASI:One base URL and model names per docs.asi1.ai/documentation/models
+   (asi1-mini / asi1 / asi1-ultra). Keys live only in the password inputs. */
+var PROVIDERS = {
+  nebius: { id:"nebius", label:"Nebius Token Factory", baseUrl:"https://api.tokenfactory.nebius.com/v1",
+            keyInput:"apiKey", modelInput:"modelSel", temperature:0.3, maxTokens:600 },
+  asi:    { id:"asi", label:"ASI:One (backup provider)", baseUrl:"https://api.asi1.ai/v1",
+            keyInput:"asiApiKey", modelInput:"asiModelSel", temperature:null, maxTokens:1200 }
+};
+var currentProvider = "nebius";
+var explainSeq = 0;
+
+function providerConfig(){
+  var cfg = PROVIDERS[currentProvider];
+  return { id:cfg.id, label:cfg.label, baseUrl:cfg.baseUrl,
+           temperature:cfg.temperature, maxTokens:cfg.maxTokens,
+           key:$(cfg.keyInput).value.trim(), model:$(cfg.modelInput).value };
+}
+function setProvider(id){
+  if (!PROVIDERS[id]) return;
+  currentProvider = id;
+  $("providerNebius").setAttribute("aria-pressed", String(id === "nebius"));
+  $("providerAsi").setAttribute("aria-pressed", String(id === "asi"));
+  $("nebiusFields").classList.toggle("hidden", id !== "nebius");
+  $("asiFields").classList.toggle("hidden", id !== "asi");
+  $("providerBadge").innerHTML = '<span class="dot"></span><span>Open-model inference: '
+    + (id === "nebius" ? '<b>Nebius Token Factory</b> · ASI:One (backup provider)'
+                       : 'Nebius Token Factory · <b>ASI:One (backup provider)</b>')
+    + '</span>';
+  /* One-click live test: re-run the explanation if results are on screen. */
+  if (lastReq && lastResult && !$("aiCard").classList.contains("hidden")) explain();
+}
+function aiStatusLine(cfg, statusHtml){
+  return 'Provider: <b>'+esc(cfg.label)+'</b> · Model: <span class="mono">'+esc(cfg.model)+'</span> · '+statusHtml;
+}
+function showTemplateFallback(req, res){
+  $("aiBody").innerHTML = '<span class="ai-note">AI explanation unavailable — showing rule-based summary</span>'
+                        + templateExplanation(req, res);
+}
+function classifyHttpError(status, detail){
+  var kind;
+  if (status === 401) kind = "401 — API key missing or invalid";
+  else if (status === 402) kind = "402 — account cannot be billed (check balance / plan in the provider account)";
+  else if (status === 403) kind = "403 — key valid but not permitted for this model";
+  else if (status === 404) kind = "404 — model not found for this provider";
+  else if (status === 429) kind = "429 — rate limit / plan quota exhausted";
+  else kind = "HTTP " + status;
+  return kind + (detail ? " — " + detail : "");
+}
+function errorDetail(text){
+  if (!text) return "";
+  try {
+    var j = JSON.parse(text);
+    var msg = (j.error && (j.error.message || j.error.code)) || j.message || j.code || "";
+    return String(msg).slice(0,160);
+  } catch(e){ return text.replace(/\s+/g," ").slice(0,160); }
+}
+function responseText(data){
+  var content = data && data.choices && data.choices[0] && data.choices[0].message
+              && data.choices[0].message.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content))
+    return content.map(function(part){ return (part && (part.text || part.content)) || ""; }).join("");
+  return "";
+}
+
 function explain(){
   var req = lastReq, res = lastResult;
   if (!req || !res) return;
-  var key = $("apiKey").value.trim();
-  var model = $("modelSel").value;
-  if (!key){
-    setAiStatus('Model: <span class="mono">'+esc(model)+'</span> · <span class="st-err">no API key entered</span>');
-    $("aiBody").innerHTML = '<span class="ai-note">AI explanation unavailable — showing rule-based summary</span>'
-                          + templateExplanation(req, res);
+  var cfg = providerConfig();
+  var seq = ++explainSeq;
+  if (!cfg.key){
+    setAiStatus(aiStatusLine(cfg, '<span class="st-err">no API key entered for this provider</span>'));
+    showTemplateFallback(req, res);
     return;
   }
-  setAiStatus('Model: <span class="mono">'+esc(model)+'</span> · <span class="st-run">calling Nebius Token Factory…</span>');
+  setAiStatus(aiStatusLine(cfg, '<span class="st-run">calling '+esc(cfg.label)+'…</span>'));
   $("aiBody").innerHTML = '<p><span class="spinner"></span>Generating explanation from the rule engine output…</p>';
   var t0 = Date.now();
-  fetch("https://api.tokenfactory.nebius.com/v1/chat/completions", {
+  var body = {
+    model: cfg.model,
+    max_tokens: cfg.maxTokens,
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: "Rule engine output (JSON):\n" + JSON.stringify(enginePayload(req, res), null, 2) }
+    ]
+  };
+  /* Nebius keeps its tuned temperature; ASI:One uses its per-model defaults. */
+  if (cfg.temperature !== null) body.temperature = cfg.temperature;
+  var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  var timer = controller ? setTimeout(function(){ controller.abort(); }, 45000) : null;
+  var opts = {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
-    body: JSON.stringify({
-      model: model,
-      temperature: 0.3,
-      max_tokens: 600,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: "Rule engine output (JSON):\n" + JSON.stringify(enginePayload(req, res), null, 2) }
-      ]
-    })
-  }).then(function(r){
-    if (!r.ok) return r.text().then(function(t){ throw new Error("HTTP " + r.status + (t ? " — " + t.slice(0,160) : "")); });
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + cfg.key },
+    body: JSON.stringify(body)
+  };
+  if (controller) opts.signal = controller.signal;
+  fetch(cfg.baseUrl + "/chat/completions", opts).then(function(r){
+    if (timer) clearTimeout(timer);
+    if (!r.ok) return r.text().then(function(t){
+      var err = new Error(classifyHttpError(r.status, errorDetail(t)));
+      err.classified = true;
+      throw err;
+    });
     return r.json();
   }).then(function(data){
-    var text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    if (seq !== explainSeq) return; /* a newer provider switch superseded this call */
+    var text = responseText(data);
     if (!text) throw new Error("Empty response from model");
     var secs = ((Date.now()-t0)/1000).toFixed(1);
-    setAiStatus('Model: <span class="mono">'+esc(model)+'</span> · <span class="st-ok">Nebius Token Factory responded</span> in '+secs+'s');
+    setAiStatus(aiStatusLine(cfg, '<span class="st-ok">'+esc(cfg.label)+' responded</span> in '+secs+'s'));
     $("aiBody").innerHTML = renderAiText(text);
   }).catch(function(err){
-    setAiStatus('Model: <span class="mono">'+esc(model)+'</span> · <span class="st-err">call failed: '+esc(err.message||err)+'</span>');
-    $("aiBody").innerHTML = '<span class="ai-note">AI explanation unavailable — showing rule-based summary</span>'
-                          + templateExplanation(req, res);
+    if (timer) clearTimeout(timer);
+    if (seq !== explainSeq) return;
+    var reason;
+    if (err && err.name === "AbortError") reason = "timeout after 45s";
+    else if (err && err.classified) reason = err.message;
+    else if (err && err.name === "TypeError") reason = "network / CORS error — request did not reach "+cfg.label;
+    else reason = (err && err.message) || String(err);
+    setAiStatus(aiStatusLine(cfg, '<span class="st-err">call failed: '+esc(reason)+'</span>'));
+    showTemplateFallback(req, res);
   });
 }
 
@@ -862,6 +981,8 @@ $("nextBtn").addEventListener("click", function(){
   else showResults();
 });
 $("aiRetry").addEventListener("click", explain);
+$("providerNebius").addEventListener("click", function(){ setProvider("nebius"); });
+$("providerAsi").addEventListener("click", function(){ setProvider("asi"); });
 
 var PRESETS = {
   "na-etl":    { region:"NA_120", outletType:"NEMA_5_15R", outletCount:8, current:15, functions:["surge"], cert:"ETL" },
