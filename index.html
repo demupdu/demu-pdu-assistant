@@ -249,36 +249,22 @@
   <div class="wrap head-in">
     <div class="brandrow">
       <span class="brand">DEMU</span>
-      <span class="nebius-badge" id="providerBadge"><span class="dot"></span><span>Open-model inference: <b>Nebius Token Factory</b> · ASI:One (backup provider)</span></span>
+      <span class="nebius-badge" id="providerBadge"><span class="dot"></span><span>Open-model inference: <b>ASI:One</b> · Nebius Token Factory (integration ready)</span></span>
     </div>
     <h1>PDU Selection <span class="accent">Assistant</span></h1>
-    <p class="lede">Answer five questions. A <b>deterministic rule engine</b> screens real DEMU rack PDU models first — region &amp; voltage, outlets, current, functions, certification — then an <b>open model on Nebius Token Factory</b> (ASI:One available as backup provider) explains the match using only the engine's structured output. No invented models, no invented specs.</p>
+    <p class="lede">Answer five questions. A <b>deterministic rule engine</b> screens real DEMU rack PDU models first — region &amp; voltage, outlets, current, functions, certification — then an <b>open model</b> (tested on ASI:One; Nebius Token Factory supported via the same OpenAI-compatible interface) explains the match using only the engine's structured output. No invented models, no invented specs.</p>
 
     <div class="settings" aria-label="Inference provider settings">
       <div class="field">
         <label id="providerLabel">Inference provider</label>
         <div class="provider-toggle" role="group" aria-labelledby="providerLabel">
-          <button type="button" id="providerNebius" aria-pressed="true">Nebius Token Factory</button>
-          <button type="button" id="providerAsi" aria-pressed="false">ASI:One · backup</button>
+          <button type="button" id="providerAsi" aria-pressed="true">ASI:One</button>
+          <button type="button" id="providerNebius" aria-pressed="false">Nebius Token Factory · integration ready</button>
         </div>
       </div>
-      <div class="provider-fields" id="nebiusFields">
+      <div class="provider-fields" id="asiFields">
         <div class="field">
-          <label for="apiKey">Nebius API key (demo)</label>
-          <input id="apiKey" type="password" autocomplete="off" placeholder="Paste Token Factory API key" />
-        </div>
-        <div class="field">
-          <label for="modelSel">Nebius model</label>
-          <select id="modelSel">
-            <option value="meta-llama/Meta-Llama-3.1-8B-Instruct-fast" selected>meta-llama/Meta-Llama-3.1-8B-Instruct-fast</option>
-            <option value="meta-llama/Meta-Llama-3.3-70B-Instruct">meta-llama/Meta-Llama-3.3-70B-Instruct</option>
-            <option value="meta-llama/Meta-Llama-3.1-70B-Instruct">meta-llama/Meta-Llama-3.1-70B-Instruct</option>
-          </select>
-        </div>
-      </div>
-      <div class="provider-fields hidden" id="asiFields">
-        <div class="field">
-          <label for="asiApiKey">ASI:One API key (backup)</label>
+          <label for="asiApiKey">ASI:One API key</label>
           <input id="asiApiKey" type="password" autocomplete="off" placeholder="Paste ASI:One API key (sk_…)" />
         </div>
         <div class="field">
@@ -287,6 +273,20 @@
             <option value="asi1-mini" selected>asi1-mini (fastest)</option>
             <option value="asi1">asi1 (general-purpose)</option>
             <option value="asi1-ultra">asi1-ultra (most capable)</option>
+          </select>
+        </div>
+      </div>
+      <div class="provider-fields hidden" id="nebiusFields">
+        <div class="field">
+          <label for="apiKey">Nebius API key (integration ready)</label>
+          <input id="apiKey" type="password" autocomplete="off" placeholder="Paste Token Factory API key" />
+        </div>
+        <div class="field">
+          <label for="modelSel">Nebius model (integration ready)</label>
+          <select id="modelSel">
+            <option value="meta-llama/Meta-Llama-3.1-8B-Instruct-fast" selected>meta-llama/Meta-Llama-3.1-8B-Instruct-fast</option>
+            <option value="meta-llama/Meta-Llama-3.3-70B-Instruct">meta-llama/Meta-Llama-3.3-70B-Instruct</option>
+            <option value="meta-llama/Meta-Llama-3.1-70B-Instruct">meta-llama/Meta-Llama-3.1-70B-Instruct</option>
           </select>
         </div>
       </div>
@@ -774,7 +774,7 @@ function showWizard(){
   $("wizardCard").classList.remove("hidden");
 }
 
-/* ============ Explanation layer (Nebius primary · ASI:One backup) ============ */
+/* ============ Explanation layer (ASI:One tested · Nebius integration ready) ============ */
 function enginePayload(req, res){
   return {
     user_requirements: {
@@ -846,16 +846,17 @@ function renderAiText(text){
 }
 
 /* Both providers speak the OpenAI-compatible POST /chat/completions surface.
-   Nebius Token Factory is the primary (hackathon) provider; ASI:One is the
-   backup. ASI:One base URL and model names per docs.asi1.ai/documentation/models
+   ASI:One is the live-tested provider for this build; Nebius Token Factory
+   is supported through the same interface (integration ready). ASI:One base
+   URL and model names per docs.asi1.ai/documentation/models
    (asi1-mini / asi1 / asi1-ultra). Keys live only in the password inputs. */
 var PROVIDERS = {
-  nebius: { id:"nebius", label:"Nebius Token Factory", baseUrl:"https://api.tokenfactory.nebius.com/v1",
-            keyInput:"apiKey", modelInput:"modelSel", temperature:0.3, maxTokens:600 },
-  asi:    { id:"asi", label:"ASI:One (backup provider)", baseUrl:"https://api.asi1.ai/v1",
-            keyInput:"asiApiKey", modelInput:"asiModelSel", temperature:null, maxTokens:1200 }
+  asi:    { id:"asi", label:"ASI:One", baseUrl:"https://api.asi1.ai/v1",
+            keyInput:"asiApiKey", modelInput:"asiModelSel", temperature:null, maxTokens:1200 },
+  nebius: { id:"nebius", label:"Nebius Token Factory (integration ready)", baseUrl:"https://api.tokenfactory.nebius.com/v1",
+            keyInput:"apiKey", modelInput:"modelSel", temperature:0.3, maxTokens:600 }
 };
-var currentProvider = "nebius";
+var currentProvider = "asi";
 var explainSeq = 0;
 
 function providerConfig(){
@@ -872,8 +873,8 @@ function setProvider(id){
   $("nebiusFields").classList.toggle("hidden", id !== "nebius");
   $("asiFields").classList.toggle("hidden", id !== "asi");
   $("providerBadge").innerHTML = '<span class="dot"></span><span>Open-model inference: '
-    + (id === "nebius" ? '<b>Nebius Token Factory</b> · ASI:One (backup provider)'
-                       : 'Nebius Token Factory · <b>ASI:One (backup provider)</b>')
+    + (id === "nebius" ? 'ASI:One · <b>Nebius Token Factory (integration ready)</b>'
+                       : '<b>ASI:One</b> · Nebius Token Factory (integration ready)')
     + '</span>';
   /* One-click live test: re-run the explanation if results are on screen. */
   if (lastReq && lastResult && !$("aiCard").classList.contains("hidden")) explain();
