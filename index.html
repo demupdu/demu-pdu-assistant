@@ -708,10 +708,31 @@ function productCard(p, kind, req, extraHtml){
           : '<span class="tag alt">Alternative</span>';
   var boundary = is380(p)
     ? '<div class="boundary"><b>Three-phase boundary:</b> this is a 380V three-phase model for IEC markets. It is <b>not suitable for North America 120V/208V</b> installations.</div>' : "";
+  var closestNote = "";
+  if (kind === "closest" && req){
+    var matches = [], shortfalls = [];
+    if (outletTypeOk(p, req)) matches.push(OUTLET_LABELS[req.outletType]);
+    else shortfalls.push("uses " + p.outlets + " instead of " + OUTLET_LABELS[req.outletType]);
+    if (outletCount(p) >= req.outletCount) matches.push(req.outletCount + " outlets");
+    else shortfalls.push("has " + outletCount(p) + " outlets vs your " + req.outletCount);
+    if (currentNum(p) === req.current) matches.push(req.current + "A");
+    else shortfalls.push("is rated " + p.current + " vs your " + req.current + "A requirement");
+    req.functions.forEach(function(f){
+      if (f === "basic") return;
+      if (p.functions.indexOf(f) !== -1) matches.push(FUNC_LABELS[f]);
+      else shortfalls.push("does not include " + FUNC_LABELS[f]);
+    });
+    if (!certOk(p, req)) shortfalls.push("does not carry the requested " + req.cert + " certification scope");
+    closestNote = '<div class="boundary"><b>Closest, not a full match:</b> ' + esc(p.model)
+      + (matches.length ? " matches " + esc(matches.join(", ")) : " is the nearest standard model")
+      + (shortfalls.length ? ", but " + esc(shortfalls.join("; ")) : "")
+      + " — shown so you can judge the trade-off, not as a recommendation to buy as-is.</div>";
+  }
   var fns = p.functions.map(function(f){return FUNC_LABELS[f]||f;}).join(", ");
   var html = '<article class="product'+(kind==="top"?" top":"")+'">' + tag
     + '<div class="model">'+esc(p.model)+'</div>'
     + '<p class="pname">'+esc(p.name)+'</p>'
+    + closestNote
     + boundary
     + '<div class="specs">'
     +   '<div class="spec"><div class="k">Outlets</div><div class="v">'+esc(p.outlets)+'</div></div>'
@@ -721,7 +742,8 @@ function productCard(p, kind, req, extraHtml){
     +   '<div class="spec"><div class="k">Functions</div><div class="v">'+esc(fns)+'</div></div>'
     +   '<div class="spec"><div class="k">Suited for</div><div class="v">'+esc(suitability(p))+'</div></div>'
     + '</div>'
-    + '<div class="certbox"><div class="k">Certification scope (as on file)</div><p>'+esc(p.certifications)+'</p></div>'
+    + '<p class="notes">Rating and certification scope on this card apply to this exact model code only — other models in the same series may differ.</p>'
+    + '<div class="certbox"><div class="k">Certification scope for '+esc(p.model)+' (as on file)</div><p>'+esc(p.certifications)+'</p></div>'
     + '<p class="notes"><b>Notes:</b> '+esc(p.notes)+'</p>'
     + (extraHtml||"")
     + '<div class="actions">'
@@ -756,6 +778,7 @@ function showResults(){
     html += '<div class="fallback-banner"><h3>No standard model matches — OEM customization to confirm</h3>'
       + '<p>DEMU supports OEM/ODM customization (outlet configuration, current, functions, cable and plug can all be confirmed per project). Submit your requirements via GET A QUOTE — feasibility is confirmed by the factory before any quotation.</p>'
       + '<ul class="gap-list">' + res.gaps.map(function(g){return "<li>"+esc(g)+"</li>";}).join("") + '</ul>'
+      + '<p><b>Next step:</b> send the requirements shown above via GET A QUOTE — the factory confirms feasibility before any quotation, so this path ends in a confirmed answer, not a dead end.</p>'
       + '<div class="actions"><a class="btn primary small" href="https://www.everoyal.com/contact/" target="_blank" rel="noopener">GET A QUOTE</a></div></div>';
     if (res.closest) html += productCard(res.closest, "closest", req, "");
   }
